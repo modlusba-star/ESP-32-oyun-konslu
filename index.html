@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>RetroKonsol BLE Gamepad</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #1e293b;
+      --btn: #334155;
+      --btn-active: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --ok: #22c55e;
+      --bad: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      gap: 10px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel);
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 8px 14px;
+      gap: 10px;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--bad);
+      box-shadow: 0 0 8px var(--bad);
+    }
+
+    .dot.connected {
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+    }
+
+    .connect-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      background: #2563eb;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .connect-btn.connected {
+      background: #dc2626;
+    }
+
+    .gamepad {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      justify-items: center;
+      gap: 12px;
+      padding: 6px 4px;
+    }
+
+    .pad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, clamp(54px, 12vw, 76px));
+      grid-template-rows: repeat(3, clamp(54px, 12vw, 76px));
+      gap: 8px;
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--btn);
+      color: var(--text);
+      border: 2px solid #475569;
+      border-radius: 16px;
+      font-size: clamp(20px, 4.2vw, 28px);
+      font-weight: 800;
+      box-shadow: 0 5px 0 #0f172a;
+      transition: transform 0.04s ease, background 0.04s ease;
+    }
+
+    .btn.active {
+      background: var(--btn-active);
+      color: #082f49;
+      border-color: #7dd3fc;
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #0f172a;
+    }
+
+    .action .btn {
+      border-radius: 50%;
+    }
+
+    .btn-tri.active    { background: #34d399; border-color: #6ee7b7; }
+    .btn-circle.active { background: #f87171; border-color: #fca5a5; }
+    .btn-x.active      { background: #60a5fa; border-color: #93c5fd; }
+    .btn-sq.active     { background: #f472b6; border-color: #f9a8d4; }
+
+    .center-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .btn-boot {
+      padding: 12px 18px;
+      font-size: 13px;
+      letter-spacing: 0.5px;
+      border-radius: 999px;
+      min-width: 108px;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.35;
+      max-width: 125px;
+    }
+
+    @media (orientation: portrait) {
+      .gamepad {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: auto 1fr;
+        align-content: center;
+      }
+      .center-col {
+        grid-column: 1 / -1;
+        order: -1;
+        margin-bottom: 12px;
+      }
+      .pad-grid {
+        grid-template-columns: repeat(3, clamp(46px, 13vw, 60px));
+        grid-template-rows: repeat(3, clamp(46px, 13vw, 60px));
+        gap: 6px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="status">
+        <span class="dot" id="dot"></span>
+        <span id="statusText">Bağlı değil</span>
+      </div>
+      <button class="connect-btn" id="connectBtn">Bağlan</button>
+    </div>
+
+    <div class="gamepad">
+      <!-- D-PAD (UP=64, LEFT=128, RIGHT=32, DOWN=16) -->
+      <div class="pad-grid dpad">
+        <div></div>
+        <button class="btn" data-bit="64" aria-label="Yukarı">▲</button>
+        <div></div>
+        <button class="btn" data-bit="128" aria-label="Sol">◀</button>
+        <div></div>
+        <button class="btn" data-bit="32" aria-label="Sağ">▶</button>
+        <div></div>
+        <button class="btn" data-bit="16" aria-label="Aşağı">▼</button>
+        <div></div>
+      </div>
+
+      <!-- ORTA -->
+      <div class="center-col">
+        <button class="btn btn-boot" data-bit="256">DURAKLAT</button>
+        <div class="hint">Çıkış: ○ basılı tut (3 sn)<br>Yatay ekran önerilir</div>
+      </div>
+
+      <!-- AKSİYON (TRI=4, SQUARE=8, CIRCLE=2, X=1) -->
+      <div class="pad-grid action">
+        <div></div>
+        <button class="btn btn-tri" data-bit="4" aria-label="Üçgen">△</button>
+        <div></div>
+        <button class="btn btn-sq" data-bit="8" aria-label="Kare">□</button>
+        <div></div>
+        <button class="btn btn-circle" data-bit="2" aria-label="Daire">○</button>
+        <div></div>
+        <button class="btn btn-x" data-bit="1" aria-label="Çarpı">✕</button>
+        <div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
+    const CHAR_UUID    = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
+
+    const dot = document.getElementById('dot');
+    const statusText = document.getElementById('statusText');
+    const connectBtn = document.getElementById('connectBtn');
+
+    let bleDevice = null;
+    let inputChar = null;
+    let wakeLock = null;
+    let mask = 0;
+    let isWriting = false;
+    let pendingSend = false;
+    const activePointers = new Map();
+
+    function setStatus(connected, text) {
+      dot.classList.toggle('connected', connected);
+      statusText.textContent = text;
+      connectBtn.classList.toggle('connected', connected);
+      connectBtn.textContent = connected ? 'Kes' : 'Bağlan';
+    }
+
+    function updateVisuals() {
+      document.querySelectorAll('[data-bit]').forEach((el) => {
+        const bit = Number(el.dataset.bit);
+        el.classList.toggle('active', (mask & bit) !== 0);
+      });
+    }
+
+    async function flushMask() {
+      if (!inputChar) return;
+      if (isWriting) {
+        pendingSend = true;
+        return;
+      }
+      isWriting = true;
+      pendingSend = false;
+      try {
+        const buf = new Uint8Array([mask & 0xFF, (mask >> 8) & 0xFF]);
+        if (inputChar.writeValueWithoutResponse) {
+          await inputChar.writeValueWithoutResponse(buf);
+        } else {
+          await inputChar.writeValue(buf);
+        }
+      } catch (err) {
+        console.warn('BLE yazma hatası:', err);
+      } finally {
+        isWriting = false;
+        if (pendingSend) flushMask();
+      }
+    }
+
+    function recalcMask() {
+      let next = 0;
+      for (const bit of activePointers.values()) next |= bit;
+      if (next !== mask) {
+        mask = next;
+        updateVisuals();
+        flushMask();
+      }
+    }
+
+    function resetAllInputs() {
+      if (activePointers.size === 0 && mask === 0) return;
+      activePointers.clear();
+      mask = 0;
+      updateVisuals();
+      flushMask();
+    }
+
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (_) {}
+    }
+
+    async function toggleConnection() {
+      if (bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+        return;
+      }
+      if (!navigator.bluetooth) {
+        alert('Bu tarayıcı Web Bluetooth desteklemiyor. Android\'de Chrome, iPhone\'da Bluefy kullan.');
+        return;
+      }
+      try {
+        setStatus(false, 'Aranıyor...');
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [SERVICE_UUID] }]
+        });
+        bleDevice.addEventListener('gattserverdisconnected', () => {
+          inputChar = null;
+          bleDevice = null;
+          activePointers.clear();
+          mask = 0;
+          updateVisuals();
+          setStatus(false, 'Bağlantı kesildi');
+        });
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        inputChar = await service.getCharacteristic(CHAR_UUID);
+        setStatus(true, 'Bağlı: ' + (bleDevice.name || 'RetroKonsol'));
+        requestWakeLock();
+      } catch (err) {
+        inputChar = null;
+        setStatus(false, 'Bağlı değil');
+        console.warn(err);
+      }
+    }
+
+    connectBtn.addEventListener('click', toggleConnection);
+
+    document.querySelectorAll('[data-bit]').forEach((btn) => {
+      const bit = Number(btn.dataset.bit);
+
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+        activePointers.set(e.pointerId, bit);
+        if (navigator.vibrate) navigator.vibrate(12);
+        recalcMask();
+      });
+
+      const release = (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.delete(e.pointerId);
+          recalcMask();
+        }
+      };
+
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('lostpointercapture', release);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
+
+    window.addEventListener('blur', resetAllInputs);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) resetAllInputs();
+    });
+  </script>
+</body>
+</html>
